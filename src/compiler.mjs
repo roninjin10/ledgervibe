@@ -82,6 +82,12 @@ function prove(expr, params, code) {
       case "%": {
         if (!constant(b) || v <= 0n) bad();
         // Truncation is not linear. Intern the quotient, then use x % d = x - d*(x/d).
+        if (constant(a)) {
+          const x = a.get("") ?? 0n;
+          const result =
+            n.operatorToken.kind === ts.SyntaxKind.SlashToken ? x / v : x % v;
+          return result ? new Map([["", result]]) : new Map();
+        }
         const q = [...a.values()].every((x) => x % v === 0n)
           ? new Map([...a].map(([k, x]) => [k, x / v]))
           : atom("((" + print(a) + ") / " + v + ")");
@@ -101,7 +107,8 @@ function prove(expr, params, code) {
 const unquote = (x) => x.replace(/^["']|["']$/g, "");
 const blank = (s) => s.replace(/[^\r\n]/g, " ");
 export function lower({ source, fileName }) {
-  const diagnostics = [],
+  const copies = [],
+    diagnostics = [],
     segments = [],
     accounts = new Set(),
     currencies = new Set(),
@@ -124,6 +131,7 @@ export function lower({ source, fileName }) {
     if (!m) continue;
     const [, kind, name] = m;
     const first = i;
+    if (/^(?:as|satisfies|instanceof|in|of|is)$/.test(name)) continue;
     if (kind === "invariant" || kind === "ledger") {
       if (!/^\s*;?\s*$/.test(clean[i].slice(m[0].length)))
         error(i, 1008, "Unexpected " + kind + " body");
@@ -134,8 +142,9 @@ export function lower({ source, fileName }) {
     } else {
       let header = clean[i];
       while (!header.includes("{") && i + 1 < lines.length)
-        header += " " + clean[++i].trim();
-      const body = [];
+        header += "\n" + clean[++i];
+      const open = i,
+        body = [];
       let part = header.slice(header.indexOf("{") + 1);
       for (;;) {
         const end = part.indexOf("}");
@@ -194,12 +203,12 @@ export function lower({ source, fileName }) {
               match[2] +
               ")") +
           ";";
-      } else forms.push({ first, last: i, name, kind, tail, body });
+      } else forms.push({ first, open, last: i, name, kind, tail, body });
     }
   }
-  for (const { first, last, name, kind, tail, body } of forms) {
+  for (const { first, open, last, name, kind, tail, body } of forms) {
     const m =
-      /^(?:<(\w+)\s*:\s*Currency>)?\s*\(([^)]*)\)\s*(?:requires\s+(.+))?$/.exec(
+      /^(?:<(\w+)\s*:\s*Currency>)?\s*\(([^)]*)\)\s*(?:requires\s+([\s\S]+))?$/.exec(
         tail,
       );
     if (!m) {
@@ -266,7 +275,7 @@ export function lower({ source, fileName }) {
     }
     if (!key) error(first, 1006, "Missing idempotencyKey parameter");
     if (!body.length) error(first, 1003, "Entry needs at least one leg");
-    if (guard) checks.push("(" + guard + ")");
+
     const fx = kind.startsWith("fx"),
       totals = new Map(),
       lastLeg = new Map();
@@ -274,11 +283,40 @@ export function lower({ source, fileName }) {
       "export function " +
       name +
       (generic ? "<" + generic + " extends string>" : "") +
-      "(" +
-      sign.join(", ") +
+      "(";
+    let at = first;
+    for (const [idx, id] of [...seen].entries()) {
+      while (
+        at < open &&
+        !clean[at].includes(id + ":") &&
+        !clean[at].includes(id + " ")
+      )
+        at++;
+      out[at] += (idx ? ", " : "") + sign[idx];
+    }
+    const endHeader = clean.findIndex(
+      (x, i) => i >= first && i <= open && x.includes(")"),
+    );
+    const head = Math.max(at, endHeader);
+    out[head] +=
       "){ " +
       locals.join(" ") +
-      " return __lv.settle({name:" +
+      " const __ok = " +
+      (checks.join(" && ") || "true");
+    if (guard) {
+      const guardLines = guard.split("\n");
+      const start = Math.max(
+        head,
+        open - guardLines.length + 1 - (clean[open].trim() === "{" ? 1 : 0),
+      );
+      out[head] += " && (";
+      guardLines.forEach((s, j) => {
+        out[Math.min(open, start + j)] += s;
+      });
+      out[open] += ")";
+    }
+    out[open] +=
+      "; return __lv.settle({name:" +
       JSON.stringify(name) +
       ",key:idempotencyKey,inputs:[" +
       inputs.join(",") +
@@ -302,6 +340,7 @@ export function lower({ source, fileName }) {
       }
       try {
         const { vector, js } = prove(expr, params, c);
+        copies.push({ line, expr, js, leg });
         if (constant(vector) && vector.get("") < 0n)
           error(line, 1007, "Negative posting " + expr);
         totals.set(
@@ -343,7 +382,7 @@ export function lower({ source, fileName }) {
           1001,
           name + " [" + c + "] debit - credit residual: " + print(v),
         );
-    out[last] += "]}," + (checks.join(" && ") || "true") + "); }";
+    out[last] += "]},__ok); }";
   }
   const first = out.findIndex((x, i) => x !== lines[i]);
   if (first >= 0)
@@ -358,15 +397,71 @@ export function lower({ source, fileName }) {
       if (lines[i]) segment(0, 0, lines[i].length);
       continue;
     }
-    let cursor = 0;
-    for (const token of lines[i].matchAll(/[\w$]+|[^\s]/g)) {
-      const j = out[i].indexOf(token[0], cursor);
-      if (j >= 0) {
-        segment(token.index, j, token[0].length);
-        cursor = j + token[0].length;
+    let cursor = 0,
+      src = 0;
+    // Only record copied text. Generated punctuation and helpers have no source column.
+    const copy = (s, a, b) => {
+      if (
+        a >= 0 &&
+        b >= 0 &&
+        s.length &&
+        lines[i].slice(a, a + s.length) === out[i].slice(b, b + s.length)
+      )
+        segment(a, b, s.length);
+    };
+    const decl = start.exec(clean[i]);
+    if (decl) {
+      const name = decl[2];
+      copy(
+        name,
+        decl[0].length - name.length,
+        out[i].indexOf(" " + name, out[i].indexOf("export ")) + 1,
+      );
+    }
+    const guard = clean[i].match(/\brequires\s+(.+?)\s*\{/);
+    if (guard)
+      copy(
+        guard[1],
+        guard.index + guard[0].indexOf(guard[1]),
+        out[i].indexOf(" && (" + guard[1]) + 5,
+      );
+    for (const token of clean[i].matchAll(
+      /([\w$]+)\s*:\s*([\w$]+)(?=\s*[,)]|<)/g,
+    )) {
+      const [all, id, type] = token;
+      const j = out[i].indexOf(id + ":", cursor);
+      if (j < 0) continue;
+      copy(id, token.index, j);
+      const k = out[i].indexOf(type, j + id.length);
+      copy(type, token.index + all.lastIndexOf(type), k);
+      cursor = k + type.length;
+    }
+    for (const { line, expr, js, leg } of copies) {
+      if (line !== i) continue;
+      const a = clean[i].indexOf(leg, src) + leg.length - expr.length;
+      const j = out[i].indexOf("amount:(" + js + ")", cursor);
+      if (j < 0) continue;
+      const b = j + 8;
+      let l = 0,
+        r = 0;
+      while (l < expr.length) {
+        const begin = l;
+        while (l < expr.length && expr[l] === js[r]) {
+          l++;
+          r++;
+        }
+        copy(expr.slice(begin, l), a + begin, b + r - (l - begin));
+        if (r >= js.length) break;
+        r++;
       }
+      cursor = b + js.length;
+      src = a + expr.length;
     }
   }
+  segments.sort(
+    (a, b) =>
+      a.lowered.line - b.lowered.line || a.lowered.column - b.lowered.column,
+  );
   return {
     code: diagnostics.length ? "" : out.join("\n"),
     diagnostics,

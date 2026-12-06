@@ -86,3 +86,27 @@ test("FX proofs are independent", () => {
     ["LV1001", "LV1001"],
   );
 });
+test("multiline signature, guard and leg retain positions", () => {
+  const source = fixture("unbalanced")
+    .replace(
+      "idempotencyKey: string, amount: Money<USD>, fee: Money<USD>) {",
+      "\n idempotencyKey: string,\n amount: Money<USD>,\n fee: Money<USD>\n) requires amount >= fee {",
+    )
+    .replace("amount - fee", "amount - fee + fee");
+  const { code, segments, diagnostics } = lower({ source });
+  assert.deepEqual(diagnostics, []);
+  assert.match(code.split("\n")[5], /idempotencyKey: string/);
+  assert.match(code.split("\n")[8], /amount >= fee/);
+  for (const expr of ["amount >= fee", "amount - fee + fee"]) {
+    const s = segments.find(
+      (s) =>
+        s.source.length === expr.length &&
+        source
+          .split("\n")
+          [s.source.line - 1].slice(s.source.column - 1)
+          .startsWith(expr),
+    );
+    assert.ok(s, expr);
+    assert.equal(s.source.line, s.lowered.line);
+  }
+});

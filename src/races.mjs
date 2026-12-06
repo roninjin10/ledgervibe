@@ -65,6 +65,12 @@ export async function races({ checkout, payout, USD, PayoutId }) {
   );
   const safe = await run(atomic);
   console.log("serialized", safe);
-  if (lost._tag !== "Falsified" || safe._tag !== "Passed")
+  if (
+    lost._tag !== "Falsified" ||
+    lost.findings[0].input.join(",") !== "1,1" ||
+    safe._tag !== "Passed" ||
+    safe.stats.executions !== 2000 ||
+    safe.stats.discards !== 0
+  )
     throw Error("Race campaign failed");
 }
