@@ -31,7 +31,7 @@
     "build": "tsc -p tsconfig.json",
     "prepare": "npm run build && npm run examples",
     "examples": "node bin/ledgervibe.mjs build examples/*.ledger",
-    "test": "npm run examples && node --test test/*.test.mjs",
+    "test": "tsc --ignoreConfig --module nodenext --target es2023 --strict --skipLibCheck --noEmit test/consumer.ts && node --test test/*.test.mjs",
     "verify": "node bin/ledgervibe.mjs verify examples/*.ledger"
   },
   "dependencies": {

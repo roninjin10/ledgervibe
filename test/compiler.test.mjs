@@ -1,0 +1,88 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import { spawnSync } from "node:child_process";
+import { lower } from "ledgervibe/compiler";
+const read = (p) => fs.readFileSync(p, "utf8");
+const fixture = (name) => read("test/fixtures/bad-" + name + ".ledger");
+for (const [i, name] of [
+  "unbalanced",
+  "currency",
+  "empty",
+  "unknown",
+  "duplicate",
+  "key",
+  "negative",
+].entries()) {
+  test("reject " + name, () => {
+    const { code, diagnostics } = lower({ source: fixture(name) });
+    assert.equal(code, "");
+    assert.equal(diagnostics[0].code, "LV" + (1001 + i));
+    if (i === 0) {
+      assert.equal(diagnostics[0].line, 7);
+      assert.match(diagnostics[0].message, /residual: fee$/);
+    }
+  });
+}
+test("TypeScript diagnostics use original positions", () => {
+  const result = spawnSync(
+    process.execPath,
+    ["bin/ledgervibe.mjs", "check", "test/fixtures/bad-type.ledger"],
+    { encoding: "utf8" },
+  );
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /bad-type\.ledger\(5,14\).*TS2322/);
+});
+test("ordinary Vibe, template literals and segment offsets", () => {
+  const source =
+    "const currency = 42\nconst entry = `\nentry fake() {}\n`\nexport effect function answer() { return currency }\n" +
+    read("examples/marketplace.ledger");
+  const { code, segments, diagnostics } = lower({ source });
+  assert.deepEqual(diagnostics, []);
+  assert.equal(code.split("\n").length, source.split("\n").length);
+  assert.ok(code.startsWith(source.slice(0, source.indexOf("export brand"))));
+  for (const { source: a, lowered: b } of segments) {
+    const slice = (s, p) =>
+      s.split("\n")[p.line - 1].slice(p.column - 1, p.column - 1 + p.length);
+    assert.equal(slice(source, a), slice(code, b));
+  }
+  const map = JSON.parse(read("dist/examples/marketplace.ledger.js.map"));
+  assert.ok(map.sources[0].endsWith("marketplace.ledger"));
+  assert.equal(map.sourcesContent[0], read("examples/marketplace.ledger"));
+});
+test("exact linear identities and truncation", () => {
+  const check = (a, b) =>
+    lower({
+      source: fixture("unbalanced")
+        .replace("> amount\n credit", "> " + a + "\n credit")
+        .replace("amount - fee", b),
+    }).diagnostics;
+  assert.deepEqual(check("amount + fee * 2", "fee + (amount + fee)"), []);
+  assert.deepEqual(check("amount", "2 * (amount / 2) + amount % 2"), []);
+  assert.deepEqual(check("amount", "amount / 2 + (amount - amount / 2)"), []);
+  assert.match(check("amount + 1", "amount")[0].message, /residual: 1$/);
+  assert.equal(check("amount", "2 * (amount / 2)")[0].code, "LV1001");
+  for (const bad of [
+    "amount * fee",
+    "Math.random()",
+    "0.2",
+    "amount / 0",
+    "amount ** 2",
+  ])
+    assert.equal(check("amount", bad)[0].code, "LV1008");
+});
+test("FX proofs are independent", () => {
+  const source = read("examples/fx-treasury.ledger")
+    .replace(
+      "credit Treasury<USD> fromAmount",
+      "credit Treasury<USD> fromAmount + 1",
+    )
+    .replace(
+      "debit Treasury<EUR> toAmount",
+      "debit Treasury<EUR> toAmount + 1",
+    );
+  assert.deepEqual(
+    lower({ source }).diagnostics.map((d) => d.code),
+    ["LV1001", "LV1001"],
+  );
+});

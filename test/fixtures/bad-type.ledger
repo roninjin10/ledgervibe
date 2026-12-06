@@ -1,0 +1,5 @@
+currency USD { decimals 2; minor "cents" }
+currency EUR { decimals 2; minor "cents" }
+account Cash<C: Currency> { kind asset }
+account Due<C: Currency> { kind liability }
+export const wrong: string = 42

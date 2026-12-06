@@ -1,0 +1,116 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Effect } from "effect";
+import { memoryLayer, sqliteLayer, report, post, voidEntry } from "ledgervibe";
+import * as m from "../dist/examples/marketplace.ledger.js";
+import * as f from "../dist/examples/fx-treasury.ledger.js";
+import * as s from "../dist/examples/subscription-billing.ledger.js";
+const run = (layer, body) =>
+  Effect.runPromise(Effect.gen(body).pipe(Effect.provide(layer)));
+const fail = (eff) => Effect.flip(eff);
+const balance = (r, name, c = "USD") =>
+  r.balances.find((x) => x.account.name === name && x.currency === c)?.balance;
+for (const [backend, layer] of [
+  ["memory", memoryLayer],
+  ["sqlite", sqliteLayer(":memory:")],
+]) {
+  test(backend + " atomic retries, guards and conflicts", () =>
+    run(layer, function* () {
+      const n = 900719925474099312345678n,
+        usd = m.USD.money;
+      const p = m.checkout("1", usd(n), usd(3n));
+      const [a, b] = yield* Effect.all([p, p], { concurrency: 2 });
+      assert.deepEqual(a, b);
+      a.legs[0].amount = 0n;
+      assert.equal((yield* p).legs[0].amount, n);
+      assert.equal(
+        (yield* fail(m.checkout("1", usd(n), usd(4n))))._tag,
+        "IdempotencyConflict",
+      );
+      assert.equal(
+        (yield* fail(m.checkout("2", usd(1n), usd(4n))))._tag,
+        "InvalidPosting",
+      );
+      assert.equal(
+        (yield* fail(m.checkout("3", usd(10n), f.EUR.money(1n))))._tag,
+        "InvalidPosting",
+      );
+      assert.equal(
+        (yield* fail(m.payout(m.PayoutId("4"), m.USD.positive(n))))._tag,
+        "InsufficientFunds",
+      );
+      assert.equal(
+        (yield* fail(post({ key: "bad", name: "raw", legs: [b.legs[0]] })))
+          ._tag,
+        "InvalidPosting",
+      );
+      const r = yield* m.trialBalanceZero;
+      assert.equal(r.history.length, 1);
+      assert.equal(balance(r, "Cash"), n);
+      assert.equal(balance(r, "MerchantPayable"), n - 3n);
+      yield* m.fullRefund("full", usd(n), usd(3n));
+      yield* m.checkout("next", usd(100n), usd(10n));
+      yield* m.reserveChargeback("reserve", usd(20n));
+      yield* m.partialRefund("refund", usd(30n));
+      yield* m.payout(m.PayoutId("4"), m.USD.positive(40n));
+      const end = yield* report;
+      assert.equal(balance(end, "Cash"), 30n);
+      assert.equal(balance(end, "MerchantPayable"), 0n);
+      assert.equal(balance(end, "Reserve"), 20n);
+      assert.deepEqual(end.trialBalance, { USD: 0n });
+    }),
+  );
+  test(backend + " FX position balances", () =>
+    run(layer, function* () {
+      yield* f.capitalize("capital", f.USD.money(100n));
+      yield* f.convertFx(f.FxId("fx"), f.USD.money(80n), f.EUR.money(72n));
+      const r = yield* report;
+      assert.equal(balance(r, "Treasury"), 20n);
+      assert.equal(balance(r, "Position", "EUR"), -72n);
+      assert.deepEqual(r.trialBalance, { USD: 0n, EUR: 0n });
+    }),
+  );
+  test(backend + " Saga compensates exactly once", () =>
+    run(layer, function* () {
+      const usd = s.USD.money;
+      yield* s.topUp("top", usd(200n));
+      yield* s.meter("meter", usd(50n));
+      yield* s.release("release", usd(40n));
+      assert.equal(
+        yield* fail(s.bankFailure("bank", usd(40n))),
+        "bank declined",
+      );
+      yield* voidEntry("bank");
+      assert.equal(
+        (yield* fail(s.bankFailure("bank", usd(40n))))._tag,
+        "InvalidPosting",
+      );
+      const r = yield* report;
+      assert.equal(balance(r, "Bank"), 200n);
+      assert.equal(balance(r, "Deferred"), 10n);
+      assert.equal(balance(r, "Distribution"), 0n);
+      assert.equal(r.history.length, 5);
+      assert.equal(r.history.at(-1).reversalOf, "bank");
+    }),
+  );
+}
+test("SQLite survives reopening and rolls back failed transactions", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "lv-"));
+  try {
+    const db = () => sqliteLayer(join(dir, "journal.db"));
+    const p = m.checkout("key", m.USD.money(8n), m.USD.money(0n));
+    await run(db(), function* () {
+      yield* p;
+      yield* fail(m.partialRefund("over", m.USD.money(9n)));
+    });
+    await run(db(), function* () {
+      assert.equal((yield* p).sequence, 1);
+      assert.equal((yield* report).history.length, 1);
+    });
+  } finally {
+    rmSync(dir, { recursive: true });
+  }
+});

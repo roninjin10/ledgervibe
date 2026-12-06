@@ -110,7 +110,13 @@ function normalize(p: Posting): Posting {
       invalid("Invalid money");
     return { currency, units };
   });
-  return { key: p.key, name: p.name, legs, inputs, reversalOf: p.reversalOf };
+  return {
+    key: p.key,
+    name: p.name,
+    legs,
+    ...(inputs ? { inputs } : {}),
+    ...(p.reversalOf !== undefined ? { reversalOf: p.reversalOf } : {}),
+  };
 }
 const reverse = (j: Journal): Posting => ({
   key: "@void/" + j.key,
