@@ -1,0 +1,31 @@
+export brand PayoutId = string
+ledger Marketplace
+currency USD { decimals 2; minor "cents" }
+account Cash<C: Currency> { kind asset; allowNegative false }
+account MerchantPayable<C: Currency> { kind liability; allowNegative false }
+account PlatformRevenue<C: Currency> { kind revenue; allowNegative false }
+account Reserve<C: Currency> { kind liability; allowNegative false }
+invariant trialBalanceZero
+
+ledger entry checkout<C: Currency>(idempotencyKey: string, amount: Money<C>, fee: Money<C>) requires amount >= fee {
+  debit Cash<C> amount
+  credit MerchantPayable<C> amount - fee
+  credit PlatformRevenue<C> fee
+}
+entry payout<C: Currency>(idempotencyKey: PayoutId, amount: PositiveMoney<C>) {
+  debit MerchantPayable<C> amount
+  credit Cash<C> amount
+}
+entry fullRefund<C: Currency>(idempotencyKey: string, amount: Money<C>, fee: Money<C>) requires amount >= fee {
+  debit MerchantPayable<C> amount - fee
+  debit PlatformRevenue<C> fee
+  credit Cash<C> amount
+}
+entry partialRefund<C: Currency>(idempotencyKey: string, amount: Money<C>) {
+  debit MerchantPayable<C> amount
+  credit Cash<C> amount
+}
+entry reserveChargeback<C: Currency>(idempotencyKey: string, amount: Money<C>) {
+  debit MerchantPayable<C> amount
+  credit Reserve<C> amount
+}

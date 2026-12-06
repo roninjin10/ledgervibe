@@ -10,11 +10,18 @@ export type Money<C extends string> = Readonly<{
 export type PositiveMoney<C extends string> = Money<C> & {
   readonly [positive]: true;
 };
+export interface Currency<C extends string> {
+  readonly code: C;
+  readonly decimals: number;
+  readonly minor: string;
+  money(units: bigint): Money<C>;
+  positive(units: bigint): PositiveMoney<C>;
+}
 export function currency<const C extends string>(
   code: C,
   decimals: number,
   minor: string,
-) {
+): Currency<C> {
   const money = (units: bigint): Money<C> => {
     if (typeof units !== "bigint")
       throw new TypeError("Expected bigint minor units");
