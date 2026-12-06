@@ -110,3 +110,31 @@ test("multiline signature, guard and leg retain positions", () => {
     assert.equal(s.source.line, s.lowered.line);
   }
 });
+test("concrete currency codes cannot masquerade as generic variables", () => {
+  const source = read("examples/marketplace.ledger");
+  for (const changed of [
+    source.replace("Money<C>", 'Money<"C">'),
+    source.replace("Cash<C> amount", 'Cash<"C"> amount'),
+    source.replace("ledger entry checkout", "fx entry checkout"),
+  ]) {
+    assert.ok(
+      lower({ source: changed }).diagnostics.some((d) => d.code === "LV1002"),
+    );
+  }
+});
+test("ordinary entries cannot combine even independently balanced currency groups", () => {
+  const source = read("examples/fx-treasury.ledger").replace(
+    "fx entry",
+    "entry",
+  );
+  assert.equal(lower({ source }).diagnostics[0].code, "LV1002");
+});
+test("integer splits lower to bigint division", () => {
+  const source = fixture("unbalanced").replace(
+    "credit Due<USD> amount - fee",
+    "credit Due<USD> amount / 2; credit Due<USD> amount - amount / 2",
+  );
+  const { code, diagnostics } = lower({ source });
+  assert.deepEqual(diagnostics, []);
+  assert.match(code, /amount \/ 2n/);
+});

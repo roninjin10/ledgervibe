@@ -223,7 +223,12 @@ export function lower({ source, fileName }) {
       inputs = [],
       seen = new Set();
     let key = false;
-    const valid = (c) => c === generic || currencies.has(c);
+    const valid = (c, token) =>
+      c === generic ? token === c : currencies.has(c);
+    if (generic && currencies.has(generic))
+      error(first, 1002, "Currency parameter shadows " + generic);
+    if (generic && kind.startsWith("fx"))
+      error(first, 1002, "FX requires distinct concrete currency codes");
     for (const arg of args
       .split(",")
       .map((x) => x.trim())
@@ -236,18 +241,20 @@ export function lower({ source, fileName }) {
       const [, id, type] = p;
       seen.add(id);
       if (id === "idempotencyKey") {
+        if (["any", "never", "unknown"].includes(type))
+          error(first, 1006, "Expected string or branded string key");
         key = true;
         sign.push(arg);
         continue;
       }
-      const money = /^(PositiveMoney|Money)<(["']?\w+["']?)>$/.exec(type);
+      const money = /^(PositiveMoney|Money)<("\w+"|'\w+'|\w+)>$/.exec(type);
       if (!money) {
         error(first, 1008, "Expected Money parameter " + arg);
         continue;
       }
       const c = unquote(money[2]),
         ref = "__" + id;
-      if (!valid(c)) error(first, 1002, "Unknown currency " + c);
+      if (!valid(c, money[2])) error(first, 1002, "Unknown currency " + c);
       const prior = [...params].find(([, x]) => x === c);
       params.set(id, c);
       inputs.push(ref);
@@ -322,9 +329,8 @@ export function lower({ source, fileName }) {
       inputs.join(",") +
       "],legs:[";
     for (const [line, leg] of body) {
-      const match = /^(debit|credit)\s+([\w$]+)<(["']?\w+["']?)>\s+(.+)$/.exec(
-        leg,
-      );
+      const match =
+        /^(debit|credit)\s+([\w$]+)<("\w+"|'\w+'|\w+)>\s+(.+)$/.exec(leg);
       if (!match) {
         error(line, 1008, "Malformed leg " + leg);
         continue;
@@ -334,7 +340,7 @@ export function lower({ source, fileName }) {
       if (!accounts.has(account))
         error(line, 1004, "Unknown account " + account);
       const binding = [...params].find(([, x]) => x === c);
-      if (!valid(c) || (c === generic && !binding)) {
+      if (!valid(c, token) || (c === generic && !binding)) {
         error(line, 1002, "Unbound currency " + c);
         continue;
       }
@@ -366,7 +372,8 @@ export function lower({ source, fileName }) {
     }
     if (
       (!fx && new Set([...params.values(), ...totals.keys()]).size > 1) ||
-      (fx && totals.size !== 2)
+      (fx &&
+        (totals.size !== 2 || [...params.values()].some((c) => !totals.has(c))))
     )
       error(
         first,

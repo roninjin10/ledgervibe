@@ -44,7 +44,7 @@ For each currency it adds debit vectors and subtracts credit vectors. A zero vec
 
 Integer division truncates toward zero. If all coefficients divide exactly, divide them. Otherwise keep the quotient as a symbolic term keyed by normalized numerator and divisor. Use the bigint identity `x % d = x - d * (x / d)`. For a two-way split use `amount / 2` and `amount - amount / 2`. Crediting two identical halves loses a unit on odd inputs. The prover is conservative and may reject identities outside these rules.
 
-An ordinary entry uses a single currency. An FX entry has two independently balanced currency groups. The [treasury example](../examples/fx-treasury.ledger) credits USD Treasury and debits USD Position, then debits EUR Treasury and credits EUR Position. Pricing and rate authorization belong to the caller.
+An ordinary entry uses a single currency. An FX entry uses two concrete, independently balanced currency groups. Generic FX currency parameters are rejected because the two codes must remain distinct. The [treasury example](../examples/fx-treasury.ledger) credits USD Treasury and debits USD Position, then debits EUR Treasury and credits EUR Position. Pricing and rate authorization belong to the caller.
 
 | Diagnostic | Meaning |
 | --- | --- |
