@@ -1,11 +1,49 @@
 {
-  "name":"ledgervibe","version":"0.1.0","type":"module","license":"MIT",
-  "repository":"github:roninjin10/ledgervibe","engines":{"node":">=24"},
-  "description":"Statically balanced journals for VibeLang and Effect",
-  "bin":{"ledgervibe":"./bin/ledgervibe.mjs"},
-  "exports":{".":{"types":"./dist/runtime.d.ts","default":"./dist/runtime.js"},"./compiler":"./src/compiler.mjs"},
-  "files":["bin","dist","src/compiler.mjs","src/races.mjs","examples","docs","SKILL.md"],
-  "scripts":{"build":"tsc -p tsconfig.json","prepare":"npm run build","examples":"node bin/ledgervibe.mjs build examples/*.ledger","test":"npm run examples && node --test test/*.test.mjs","verify":"node bin/ledgervibe.mjs verify examples/*.ledger"},
-  "dependencies":{"effect":"4.2.0","vibelang":"0.0.16","vibelang-runtime":"0.0.16","typescript":"6.0.3","@jridgewell/gen-mapping":"^0.3.8","@jridgewell/trace-mapping":"^0.3.25"},
-  "devDependencies":{"@types/node":"24","prettier":"3"}
+  "name": "ledgervibe",
+  "version": "0.1.0",
+  "type": "module",
+  "license": "MIT",
+  "repository": "github:roninjin10/ledgervibe",
+  "engines": {
+    "node": ">=24"
+  },
+  "description": "Statically balanced journals for VibeLang and Effect",
+  "bin": {
+    "ledgervibe": "./bin/ledgervibe.mjs"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/runtime.d.ts",
+      "default": "./dist/runtime.js"
+    },
+    "./compiler": "./src/compiler.mjs"
+  },
+  "files": [
+    "bin",
+    "dist",
+    "src/compiler.mjs",
+    "src/races.mjs",
+    "examples",
+    "docs",
+    "SKILL.md"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "prepare": "npm run build",
+    "examples": "node bin/ledgervibe.mjs build examples/*.ledger",
+    "test": "npm run examples && node --test test/*.test.mjs",
+    "verify": "node bin/ledgervibe.mjs verify examples/*.ledger"
+  },
+  "dependencies": {
+    "effect": "4.2.0",
+    "vibelang": "0.0.16",
+    "vibelang-runtime": "0.0.16",
+    "typescript": "6.0.3",
+    "@jridgewell/gen-mapping": "^0.3.8",
+    "@jridgewell/trace-mapping": "^0.3.25"
+  },
+  "devDependencies": {
+    "@types/node": "24",
+    "prettier": "3"
+  }
 }
