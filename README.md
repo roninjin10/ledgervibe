@@ -1,0 +1,71 @@
+# LedgerVibe
+
+[![CI](https://github.com/roninjin10/ledgervibe/actions/workflows/ci.yml/badge.svg)](https://github.com/roninjin10/ledgervibe/actions/workflows/ci.yml)
+
+A `.ledger` file is a VibeLang module with double-entry declarations. Before emitting code, LedgerVibe subtracts the credits from the debits in **each currency**. Every coefficient must vanish. The generated functions return Effect 4 transactions backed by memory or SQLite.
+
+```ts
+currency USD { decimals 2; minor "cents" }
+account Cash<C: Currency> { kind asset; allowNegative false }
+account MerchantPayable<C: Currency> { kind liability }
+account PlatformRevenue<C: Currency> { kind revenue }
+invariant trialBalanceZero
+
+entry checkout<C: Currency>(idempotencyKey: string, amount: Money<C>, fee: Money<C>) requires amount >= fee {
+  debit Cash<C> amount
+  credit MerchantPayable<C> amount - fee
+  credit PlatformRevenue<C> fee
+}
+```
+
+Remove the last credit and the compiler identifies exactly what went missing. The [negative fixture](test/fixtures/bad-unbalanced.ledger) produces
+
+```text
+test/fixtures/bad-unbalanced.ledger(7,1): LV1001 broken [USD] debit - credit residual: fee
+```
+
+## Run it
+
+Use Node 24 in an ESM project. From this checkout, `npm ci` builds the runtime and three example modules with VibeLang 0.0.16 and Effect 4.2.0.
+
+```sh
+npm ci
+node bin/ledgervibe.mjs lower examples/marketplace.ledger
+node bin/ledgervibe.mjs check examples/*.ledger
+node bin/ledgervibe.mjs build examples/*.ledger
+npm test
+npm run verify
+```
+
+Use the emitted modules directly from TypeScript or JavaScript.
+
+```ts
+import { Effect } from "effect"
+import { sqliteLayer, report } from "ledgervibe"
+import { checkout, USD } from "./dist/examples/marketplace.ledger.js"
+
+const settlement = Effect.gen(function* () {
+  const sale = checkout("sale-42", USD.money(1000n), USD.money(30n))
+  yield* sale
+  yield* sale
+  return yield* report
+})
+const audit = await Effect.runPromise(settlement.pipe(Effect.provide(sqliteLayer("book.db"))))
+console.log(audit.trialBalance.USD) // 0n
+```
+
+The same key and payload return the original receipt. A changed payload fails with `IdempotencyConflict`. Posting beyond a constrained balance fails with `InsufficientFunds` and leaves no partial journal.
+
+## Race evidence
+
+With seed 1, VibeLang’s `Experimental.FuzzSimulation` shrank a naive lost update to two one-unit withdrawals. The generated marketplace ran **2,000 evaluations with zero discards**. Each raced two payments and a duplicate retry against 100 units, checking both balances, the journal, and the trial balance. [Reproduce the campaign](docs/evidence/README.md).
+
+## Explore
+
+- [Marketplace](examples/marketplace.ledger) splits fees, pays merchants, handles refunds and sets aside reserves.
+- [FX treasury](examples/fx-treasury.ledger) offsets USD and EUR independently through position accounts.
+- [Subscription billing](examples/subscription-billing.ledger) moves prepaid value into deferred and earned revenue, then compensates a failed bank payout.
+- [Language and runtime contract](docs/language.md) covers supported arithmetic, CLI output and operational limits.
+- [Agent instructions](SKILL.md) are also available through `ledgervibe prompt`.
+
+This is a reference ledger. SQLite replays the journal on writes. External payment recovery requires provider idempotency and reconciliation.

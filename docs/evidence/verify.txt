@@ -1,0 +1,20 @@
+v24.22.2
+
+> ledgervibe@0.1.0 verify
+> node bin/ledgervibe.mjs verify examples/*.ledger
+
+naive Falsified [ 1, 1 ] fuzz1:WzAsNSxmYWxzZSwzMDI5NzE1MjA3LCJsZk5GNTZJWklmMzlEMWVTRzRsZVZnIiwzMjgxNTkwMzE0LCJBYnpRRmdBQUFBQjlGS0l1QUFBQUFBQUFBQUFBQUFBQSIsWzAsMF0sIlJldHVybmVkRmFsc2UiXQ
+serialized {
+  _tag: 'Passed',
+  stats: {
+    seed: 1,
+    executions: 2000,
+    discards: 0,
+    corpus: 10,
+    features: { structural: 19, causes: 1 },
+    regressions: 0,
+    stale: 0,
+    stoppedBy: 'Executions'
+  }
+}
+test/fixtures/bad-unbalanced.ledger(7,1): LV1001 broken [USD] debit - credit residual: fee
