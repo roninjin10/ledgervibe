@@ -29,18 +29,18 @@
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "prepare": "npm run build",
+    "prepare": "npm run build && npm run examples",
     "examples": "node bin/ledgervibe.mjs build examples/*.ledger",
     "test": "npm run examples && node --test test/*.test.mjs",
     "verify": "node bin/ledgervibe.mjs verify examples/*.ledger"
   },
   "dependencies": {
-    "effect": "4.2.0",
-    "vibelang": "0.0.16",
-    "vibelang-runtime": "0.0.16",
-    "typescript": "6.0.3",
     "@jridgewell/gen-mapping": "^0.3.8",
-    "@jridgewell/trace-mapping": "^0.3.25"
+    "@jridgewell/trace-mapping": "^0.3.25",
+    "effect": "4.2.0",
+    "typescript": "6.0.3",
+    "vibelang": "0.0.16",
+    "vibelang-runtime": "0.0.16"
   },
   "devDependencies": {
     "@types/node": "24",

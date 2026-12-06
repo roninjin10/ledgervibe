@@ -1,0 +1,18 @@
+currency USD { decimals 2; minor "cents" }
+currency EUR { decimals 2; minor "cents" }
+account Treasury<C: Currency> { kind asset; allowNegative false }
+account Capital<C: Currency> { kind equity }
+account Position<C: Currency> { kind asset; allowNegative true }
+export brand FxId = string
+invariant trialBalanceZero
+
+entry capitalize(idempotencyKey: string, amount: Money<"USD">) {
+  debit Treasury<USD> amount
+  credit Capital<USD> amount
+}
+fx entry convertFx(idempotencyKey: FxId, fromAmount: Money<"USD">, toAmount: Money<"EUR">) {
+  debit Position<USD> fromAmount
+  credit Treasury<USD> fromAmount
+  debit Treasury<EUR> toAmount
+  credit Position<EUR> toAmount
+}

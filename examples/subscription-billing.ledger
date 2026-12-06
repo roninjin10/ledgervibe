@@ -1,0 +1,27 @@
+import type { Money } from "ledgervibe"
+import { payoutSaga } from "ledgervibe"
+currency USD { decimals 2; minor "cents" }
+account Bank<C: Currency> { kind asset }
+account Wallet<C: Currency> { kind liability }
+account Deferred<C: Currency> { kind liability }
+account UsageRevenue<C: Currency> { kind revenue }
+account Distribution<C: Currency> { kind expense }
+invariant trialBalanceZero
+
+entry topUp(idempotencyKey: string, amount: Money<USD>) {
+  debit Bank<USD> amount
+  credit Wallet<USD> amount
+}
+entry meter(idempotencyKey: string, amount: Money<USD>) {
+  debit Wallet<USD> amount
+  credit Deferred<USD> amount
+}
+entry release(idempotencyKey: string, amount: Money<USD>) {
+  debit Deferred<USD> amount
+  credit UsageRevenue<USD> amount
+}
+entry distribute(idempotencyKey: string, amount: Money<USD>) {
+  debit Distribution<USD> amount
+  credit Bank<USD> amount
+}
+export const bankFailure = (key: string, amount: Money<"USD">) => payoutSaga(distribute(key, amount), () => Effect.fail("bank declined"))
