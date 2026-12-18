@@ -5,7 +5,7 @@ description: Write and verify .ledger VibeLang modules for double-entry journals
 
 # LedgerVibe
 
-Run Node 24. In this checkout use `npm ci` then `node bin/ledgervibe.mjs`. In a consuming ESM project use the installed `ledgervibe` bin. Read [the grammar](docs/language.md) and start with [marketplace](examples/marketplace.ledger).
+Run Node 26.15.1. In this checkout use `npm ci` then `node bin/ledgervibe.mjs`. In a consuming ESM project use the installed `ledgervibe` bin. Read [the grammar](docs/language.md) and start with [marketplace](examples/marketplace.ledger).
 
 1. Name the asset and its counter-account. Declare each currency and account once. Use bigint minor units, including in application code. Construct values with `USD.money(125n)` or `USD.positive(125n)`.
 2. Give every entry a stable string or branded string `idempotencyKey`. Persist it across retries. Changing the economic payload requires a new key.

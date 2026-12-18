@@ -26,7 +26,7 @@ test/fixtures/bad-unbalanced.ledger(7,1): LV1001 broken [USD] debit - credit res
 
 ## Run it
 
-Use Node 24 in an ESM project. From this checkout, `npm ci` builds the runtime and three example modules with VibeLang 0.0.16 and Effect 4.2.0.
+Use Node 26.15.1 in an ESM project. From this checkout, `npm ci` builds the runtime and three example modules with VibeLang 0.0.16 and Effect 4.2.1.
 
 ```sh
 npm ci
