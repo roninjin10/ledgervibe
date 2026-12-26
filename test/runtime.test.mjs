@@ -114,3 +114,35 @@ test("SQLite survives reopening and rolls back failed transactions", async () =>
     rmSync(dir, { recursive: true });
   }
 });
+
+for (const [backend, layer] of [
+  ["memory", memoryLayer],
+  ["sqlite", sqliteLayer(":memory:")],
+]) {
+  test(backend + " rejects chart drift without consuming the key", () =>
+    run(layer, function* () {
+      const cash = { name: "Cash", kind: "asset", allowNegative: false };
+      const equity = { name: "Equity", kind: "equity", allowNegative: false };
+      const deposit = (key, account) =>
+        post({
+          key,
+          name: "deposit",
+          legs: [
+            { account, currency: "USD", side: "debit", amount: 5n },
+            { account: equity, currency: "USD", side: "credit", amount: 5n },
+          ],
+        });
+      yield* deposit("first", cash);
+      for (const drift of [{ kind: "expense" }, { allowNegative: true }]) {
+        const error = yield* fail(deposit("next", { ...cash, ...drift }));
+        assert.equal(error._tag, "InvalidPosting");
+        assert.equal(error.reason, "Chart changed: Cash");
+        assert.equal((yield* report).history.length, 1);
+      }
+      yield* deposit("next", cash);
+      const r = yield* report;
+      assert.equal(r.history.length, 2);
+      assert.equal(balance(r, "Cash"), 10n);
+    }),
+  );
+}
