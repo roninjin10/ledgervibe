@@ -104,6 +104,8 @@ function prove(expr, params, code) {
   for (const i of edits.reverse()) js = js.slice(0, i) + "n" + js.slice(i);
   return { vector, js };
 }
+// Money arguments cannot share names with the __lv import or the __ok guard.
+const moneyRef = (id) => "__arg_" + id;
 const unquote = (x) => x.replace(/^["']|["']$/g, "");
 const blank = (s) => s.replace(/[^\r\n]/g, " ");
 export function lower({ source, fileName }) {
@@ -117,13 +119,22 @@ export function lower({ source, fileName }) {
     out = lines.slice();
   const error = (line, code, message) =>
     diagnostics.push({ line: line + 1, code: "LV" + code, message });
-  // Ignore declaration lookalikes in comments and template text.
-  const clean = source
-    .replace(
-      /\/\*[\s\S]*?\*\/|\/\/[^\n]*|\x60(?:\\[\s\S]|[^\x60\\])*\x60|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'/g,
-      (s) => (/^["']/.test(s) ? s : blank(s)),
-    )
-    .split("\n");
+  // Mask comments in both views. Keep template delimiters in the structural
+  // view so the original guard (including interpolation) has the same offsets.
+  const scan = (maskTemplates) =>
+    source
+      .replace(
+        /\/\*[\s\S]*?\*\/|\/\/[^\n]*|\x60(?:\\[\s\S]|[^\x60\\])*\x60|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'/g,
+        (s) => {
+          if (s.startsWith("/")) return blank(s);
+          if (maskTemplates && s.startsWith("`"))
+            return "`" + blank(s.slice(1, -1)) + "`";
+          return s;
+        },
+      )
+      .split("\n");
+  const clean = scan(true),
+    text = scan(false);
   const start =
     /^\s*(?:export\s+)?(currency|account|(?:(?:ledger|fx)\s+)?entry|invariant|ledger)\s+([A-Za-z_$][\w$]*)\b/;
   for (let i = 0; i < lines.length; i++) {
@@ -203,7 +214,14 @@ export function lower({ source, fileName }) {
               match[2] +
               ")") +
           ";";
-      } else forms.push({ first, open, last: i, name, kind, tail, body });
+      } else {
+        const entryTail = text
+          .slice(first, open + 1)
+          .join("\n")
+          .slice(m[0].length, header.indexOf("{"))
+          .trim();
+        forms.push({ first, open, last: i, name, kind, tail: entryTail, body });
+      }
     }
   }
   for (const { first, open, last, name, kind, tail, body } of forms) {
@@ -253,7 +271,7 @@ export function lower({ source, fileName }) {
         continue;
       }
       const c = unquote(money[2]),
-        ref = "__" + id;
+        ref = moneyRef(id);
       if (!valid(c, money[2])) error(first, 1002, "Unknown currency " + c);
       const prior = [...params].find(([, x]) => x === c);
       params.set(id, c);
@@ -277,7 +295,9 @@ export function lower({ source, fileName }) {
         checks.push(
           ref +
             ".currency === " +
-            (c === generic ? "__" + prior[0] + ".currency" : JSON.stringify(c)),
+            (c === generic
+              ? moneyRef(prior[0]) + ".currency"
+              : JSON.stringify(c)),
         );
     }
     if (!key) error(first, 1006, "Missing idempotencyKey parameter");
@@ -359,7 +379,7 @@ export function lower({ source, fileName }) {
           account +
           ",currency:" +
           (c === generic
-            ? "__" + binding[0] + ".currency"
+            ? moneyRef(binding[0]) + ".currency"
             : JSON.stringify(c)) +
           ',side:"' +
           side +
@@ -426,12 +446,12 @@ export function lower({ source, fileName }) {
       );
     }
     const guard = clean[i].match(/\brequires\s+(.+?)\s*\{/);
-    if (guard)
-      copy(
-        guard[1],
-        guard.index + guard[0].indexOf(guard[1]),
-        out[i].indexOf(" && (" + guard[1]) + 5,
-      );
+    if (guard) {
+      const from = guard.index + guard[0].indexOf(guard[1]);
+      const expr = text[i].slice(from, from + guard[1].length);
+      const marker = out[i].indexOf(" && (" + expr);
+      if (marker >= 0) copy(expr, from, marker + 5);
+    }
     for (const token of clean[i].matchAll(
       /([\w$]+)\s*:\s*([\w$]+)(?=\s*[,)]|<)/g,
     )) {

@@ -256,12 +256,12 @@ export const memoryLayer = Layer.effect(
 export const sqliteLayer = (path: string) =>
   Layer.effect(
     LedgerStore,
-    Effect.map(
+    Effect.flatMap(
       Effect.acquireRelease(
         Effect.try({ try: () => new DatabaseSync(path), catch: failure }),
         (db) => Effect.sync(() => db.close()),
       ),
-      (db) => engine(db),
+      (db) => Effect.try({ try: () => engine(db), catch: failure }),
     ),
   );
 export const post = (p: Posting) =>

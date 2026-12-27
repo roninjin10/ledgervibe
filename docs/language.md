@@ -66,7 +66,7 @@ import { lower } from "ledgervibe/compiler"
 const { code, diagnostics, segments } = lower({ fileName: "book.ledger", source })
 ```
 
-This pure entry point implements the proposed [VIP-84](https://github.com/smithersai/vibelang/blob/vibe/docs/design/vips/0084-project-file-types.md) mapping contract. Lines and columns start at one. Each segment maps an unchanged span. Synthetic code falls back to column one. The CLI supplies the adapter on 0.0.16, creates temporary sibling `.ledger.vibe` files exclusively, and cleans up on exit. Run it from the project root with paths inside the project. Use a Node 24 ESM project with LedgerVibe installed.
+This pure entry point implements the proposed [VIP-84](https://github.com/smithersai/vibelang/blob/vibe/docs/design/vips/0084-project-file-types.md) mapping contract. Lines and columns start at one. Each segment maps an unchanged span. Synthetic code falls back to column one. The CLI supplies the adapter on 0.0.16, creates temporary sibling `.ledger.vibe` files exclusively, and cleans up on exit. Run it from the project root with paths inside the project. Use Node 26.15.1 or newer in an ESM project with LedgerVibe installed.
 
 | Command | Result |
 | --- | --- |

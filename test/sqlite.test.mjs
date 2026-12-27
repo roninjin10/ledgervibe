@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { Worker } from "node:worker_threads";
 import { once } from "node:events";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect } from "effect";
@@ -57,3 +57,14 @@ test(
     }
   },
 );
+
+test("SQLite setup errors are typed storage failures", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "lv-invalid-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const path = join(dir, "invalid.db");
+  writeFileSync(path, "this is an ordinary text file");
+  const error = await Effect.runPromise(
+    report.pipe(Effect.provide(sqliteLayer(path)), Effect.flip),
+  );
+  assert.equal(error._tag, "StorageFailure");
+});

@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 import fs from "node:fs";
+import { once } from "node:events";
 import { resolve, relative, dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { TraceMap, eachMapping } from "@jridgewell/trace-mapping";
 import {
   GenMapping,
@@ -48,7 +49,7 @@ function compose(mod) {
   );
   fs.writeFileSync(path, JSON.stringify(toEncodedMap(gen)));
 }
-function compile(files, emit) {
+async function compile(files, emit) {
   const mods = files.map((file) => {
     const fileName = relative(".", resolve(file));
     if (!fileName.endsWith(".ledger") || fileName.startsWith("../"))
@@ -75,6 +76,7 @@ function compile(files, emit) {
   const dir = fs.mkdtempSync(".ledgervibe-"),
     config = join(dir, "tsconfig.json"),
     created = [];
+  let interrupted;
   try {
     for (const mod of mods) {
       const p = mod.fileName + ".vibe";
@@ -103,25 +105,46 @@ function compile(files, emit) {
       dirname(fileURLToPath(import.meta.resolve("vibelang/package.json"))),
       "bin/vibelang",
     );
-    const run = spawnSync(
+    // A synchronous wait prevents Ctrl-C cleanup while the compiler is running.
+    const child = spawn(
       vibe,
       ["-p", config, "--pretty", "false", ...(emit ? [] : ["--noEmit"])],
-      { encoding: "utf8" },
+      { stdio: ["ignore", "pipe", "pipe"] },
     );
-    if (run.error) throw run.error;
-    if (run.status !== 0)
+    let output = "";
+    for (const stream of [child.stdout, child.stderr])
+      stream.setEncoding("utf8").on("data", (chunk) => {
+        output += chunk;
+      });
+    const signals = ["SIGINT", "SIGTERM", "SIGHUP"];
+    const interrupt = (signal) => {
+      interrupted ??= signal;
+      child.kill(signal);
+    };
+    for (const signal of signals) process.on(signal, interrupt);
+    let status;
+    try {
+      [status] = await once(child, "close");
+    } finally {
+      for (const signal of signals) process.off(signal, interrupt);
+    }
+    if (interrupted) return;
+    if (status !== 0) {
+      const modules = new Map(mods.map((m) => [resolve(m.fileName), m]));
       throw Error(
-        (run.stdout + run.stderr)
+        output
           .replace(/([^\n]+?\.ledger)\.vibe\((\d+),(\d+)\)/g, (_, p, l, c) => {
-            const mod = mods.find((m) => p.endsWith(m.fileName));
+            const mod = modules.get(resolve(p));
             return p + "(" + l + "," + (mod ? column(mod, +l, +c) : c) + ")";
           })
           .trim(),
       );
+    }
     if (emit) mods.forEach(compose);
   } finally {
     for (const file of created) fs.unlinkSync(file);
     fs.rmSync(dir, { recursive: true, force: true });
+    if (interrupted) process.kill(process.pid, interrupted);
   }
 }
 try {
@@ -134,7 +157,7 @@ try {
       (command === "lower" && paths.length !== 1)
     )
       throw Error(usage);
-    compile(paths, command === "build");
+    await compile(paths, command === "build");
     if (command === "verify") {
       const { races } = await import("../src/races.mjs");
       await races(
