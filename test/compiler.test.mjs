@@ -138,3 +138,21 @@ test("integer splits lower to bigint division", () => {
   assert.deepEqual(diagnostics, []);
   assert.match(code, /amount \/ 2n/);
 });
+
+test("negative intermediates use bigint truncation for division and remainder", () => {
+  const template = fixture("unbalanced");
+  // Truncation gives -5 / 2 = -2 and -5 % 2 = -1. Floor division would
+  // instead produce -3 and 1, so test the two operations independently.
+  for (const [expr, result] of [
+    ["(1 - 6) / 2", -2],
+    ["(1 - 6) % 2", -1],
+  ]) {
+    const credit = (offset) =>
+      template.replace("amount - fee", `amount + ${expr} - (${offset})`);
+    const { code, diagnostics } = lower({ source: credit(result) });
+    assert.deepEqual(diagnostics, []);
+    assert.ok(code.includes(expr.replace(/\d+/g, "$&n")));
+    const wrong = lower({ source: credit(result + 1) });
+    assert.equal(wrong.diagnostics[0].code, "LV1001");
+  }
+});
