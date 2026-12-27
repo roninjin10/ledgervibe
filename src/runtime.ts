@@ -85,31 +85,41 @@ const failure = (cause: unknown): Failure =>
 const encode = (p: Posting) =>
   JSON.stringify(p, (_, v) => (typeof v === "bigint" ? v.toString() : v));
 function normalize(p: Posting): Posting {
-  if (typeof p.key !== "string" || !p.key.trim() || !p.name || !p.legs.length)
+  if (
+    !p ||
+    typeof p !== "object" ||
+    Array.isArray(p) ||
+    typeof p.key !== "string" ||
+    !p.key.trim() ||
+    typeof p.name !== "string" ||
+    !p.name.trim() ||
+    !Array.isArray(p.legs) ||
+    !p.legs.length
+  )
     invalid("Empty key, name or journal");
-  const legs = p.legs.map(
-    (leg) => {
-      if (!leg?.account) invalid("Invalid journal leg");
-      const { currency, side, amount } = leg;
-      const { name, kind, allowNegative } = leg.account;
-      if (
-        typeof name !== "string" ||
-        !name ||
-        !["asset", "expense", "equity", "liability", "revenue"].includes(
-          kind,
-        ) ||
-        typeof allowNegative !== "boolean" ||
-        typeof currency !== "string" ||
-        !currency ||
-        !["debit", "credit"].includes(side) ||
-        typeof amount !== "bigint" ||
-        amount < 0n
-      )
-        invalid("Invalid journal leg");
-      return { account: { name, kind, allowNegative }, currency, side, amount };
-    },
-  );
-  const inputs = p.inputs?.map(({ currency, units }) => {
+  const legs = p.legs.map((leg) => {
+    if (!leg?.account) invalid("Invalid journal leg");
+    const { currency, side, amount } = leg;
+    const { name, kind, allowNegative } = leg.account;
+    if (
+      typeof name !== "string" ||
+      !name ||
+      !["asset", "expense", "equity", "liability", "revenue"].includes(kind) ||
+      typeof allowNegative !== "boolean" ||
+      typeof currency !== "string" ||
+      !currency ||
+      !["debit", "credit"].includes(side) ||
+      typeof amount !== "bigint" ||
+      amount < 0n
+    )
+      invalid("Invalid journal leg");
+    return { account: { name, kind, allowNegative }, currency, side, amount };
+  });
+  if (p.inputs !== undefined && !Array.isArray(p.inputs))
+    invalid("Invalid money");
+  const inputs = p.inputs?.map((input) => {
+    if (!input) invalid("Invalid money");
+    const { currency, units } = input;
     if (typeof units !== "bigint" || typeof currency !== "string")
       invalid("Invalid money");
     return { currency, units };
@@ -200,26 +210,14 @@ function engine(db?: DatabaseSync): Store {
             ),
           )
       : structuredClone(memory);
-  function transaction(input: Posting | string) {
+  function transaction(resolve: (history: readonly Journal[]) => Posting) {
     return lock.withPermits(1)(
       Effect.try({
         try: () => {
           db?.exec("BEGIN IMMEDIATE");
           try {
             const history = read();
-            const p = normalize(
-              typeof input === "string"
-                ? reverse(
-                    history.find((j) => j.key === input && !j.reversalOf) ??
-                      invalid("Unknown original"),
-                  )
-                : input,
-            );
-            if (
-              typeof input !== "string" &&
-              (p.reversalOf !== undefined || p.key.startsWith("@void/"))
-            )
-              invalid("Reserved reversal");
+            const p = resolve(history);
             const existing = history.find((j) => j.key === p.key);
             if (existing && encode(normalize(existing)) !== encode(p))
               throw new IdempotencyConflict({ key: p.key });
@@ -246,8 +244,20 @@ function engine(db?: DatabaseSync): Store {
     );
   }
   return {
-    post: transaction,
-    voidEntry: transaction,
+    post: (input) =>
+      transaction(() => {
+        const p = normalize(input);
+        if (p.reversalOf !== undefined || p.key.startsWith("@void/"))
+          invalid("Reserved reversal");
+        return p;
+      }),
+    voidEntry: (key) =>
+      transaction((history) => {
+        if (typeof key !== "string" || !key.trim())
+          invalid("Invalid original key");
+        const original = history.find((j) => j.key === key && !j.reversalOf);
+        return normalize(reverse(original ?? invalid("Unknown original")));
+      }),
     report: lock.withPermits(1)(
       Effect.try({ try: () => audit(read()), catch: failure }),
     ),

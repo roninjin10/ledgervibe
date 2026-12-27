@@ -17,6 +17,29 @@ for (const [backend, layer] of [
   ["memory", memoryLayer],
   ["sqlite", sqliteLayer(":memory:")],
 ]) {
+  test(backend + " keeps posting and voiding distinct", () =>
+    run(layer, function* () {
+      const sale = yield* m.checkout(
+        "sale-42",
+        m.USD.money(8n),
+        m.USD.money(1n),
+      );
+      const next = { key: "sale-43", name: sale.name, legs: sale.legs };
+      const before = yield* report;
+      for (const operation of [
+        post(sale.key),
+        voidEntry(next),
+        post(null),
+        post({ key: "bad", name: "bad" }),
+        voidEntry(" "),
+      ]) {
+        assert.equal((yield* fail(operation))._tag, "InvalidPosting");
+        assert.deepEqual(yield* report, before);
+      }
+      assert.equal((yield* post(next)).sequence, 2);
+      assert.equal((yield* voidEntry(sale.key)).reversalOf, sale.key);
+    }),
+  );
   test(backend + " atomic retries, guards and conflicts", () =>
     run(layer, function* () {
       const n = 900719925474099312345678n,

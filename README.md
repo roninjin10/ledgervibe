@@ -54,6 +54,8 @@ const audit = await Effect.runPromise(settlement.pipe(Effect.provide(sqliteLayer
 console.log(audit.trialBalance.USD) // 0n
 ```
 
+Use `post(posting)` to append a journal and `voidEntry(key)` to reverse an original entry. Swapping their argument types fails with `InvalidPosting` and leaves the journal unchanged.
+
 The same key and payload return the original receipt. A changed payload fails with `IdempotencyConflict`. Posting beyond a constrained balance fails with `InsufficientFunds` and leaves no partial journal.
 
 ## Race evidence
