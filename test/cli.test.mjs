@@ -114,3 +114,42 @@ test(
     }
   },
 );
+
+test("build maps nested outputs to the original ledger and removes intermediates", (t) => {
+  const dir = scratch(t);
+  const source = prefix + " " + legs;
+  fs.mkdirSync(join(dir, "billing"));
+  fs.writeFileSync(join(dir, "billing/book.ledger"), source);
+  const result = spawnSync(process.execPath, [cli, "build", "billing/book.ledger"], {
+    cwd: dir,
+    encoding: "utf8",
+    timeout: 15000,
+  });
+  assert.equal(result.status, 0, result.stderr);
+  const base = join(dir, "dist/billing/book.ledger");
+  const map = JSON.parse(fs.readFileSync(base + ".js.map", "utf8"));
+  assert.equal(map.file, "book.ledger.js");
+  assert.deepEqual(map.sources.map((p) => p.replaceAll("\\", "/")), [
+    "../../billing/book.ledger",
+  ]);
+  assert.deepEqual(map.sourcesContent, [source]);
+  assert.ok(map.mappings.length > 0);
+  const declarations = fs.readFileSync(base + ".d.ts", "utf8");
+  assert.match(declarations, /\bpay\b/);
+  assert.equal(fs.readFileSync(base + ".d.vibe.ts", "utf8"), declarations);
+  assert.deepEqual(fs.readdirSync(join(dir, "billing")), ["book.ledger"]);
+});
+
+test("check reports all invalid inputs in argument order before generating files", (t) => {
+  const dir = scratch(t);
+  for (const name of ["unbalanced", "empty"])
+    fs.copyFileSync(`test/fixtures/bad-${name}.ledger`, join(dir, `${name}.ledger`));
+  const result = check(dir, "unbalanced.ledger", "empty.ledger");
+  assert.equal(result.status, 1);
+  assert.equal(result.stdout, "");
+  const diagnostics = result.stderr.trim().split(/\r?\n/);
+  assert.equal(diagnostics.length, 2);
+  assert.match(diagnostics[0], /^unbalanced\.ledger\(7,1\): LV1001 .*residual: fee$/);
+  assert.match(diagnostics[1], /^empty\.ledger\(5,1\): LV1003 /);
+  assert.deepEqual(fs.readdirSync(dir).sort(), ["empty.ledger", "unbalanced.ledger"]);
+});
