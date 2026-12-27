@@ -71,6 +71,22 @@ test("exact linear identities and truncation", () => {
   ])
     assert.equal(check("amount", bad)[0].code, "LV1008");
 });
+test("symbolic division keeps the remainder of a signed difference", () => {
+  const template = fixture("unbalanced");
+  for (const divisor of [2, 3, 100]) {
+    const quotient = `((amount - fee) / ${divisor})`;
+    const remainder = `((amount - fee) % ${divisor})`;
+    const check = (credit) =>
+      lower({ source: template.replace("amount - fee", credit) });
+    const base = `fee + ${divisor} * ${quotient}`;
+    assert.deepEqual(check(`${base} + ${remainder}`).diagnostics, []);
+    for (const wrong of [base, `${base} - ${remainder}`]) {
+      const result = check(wrong);
+      assert.equal(result.diagnostics[0].code, "LV1001");
+      assert.equal(result.code, "");
+    }
+  }
+});
 test("FX proofs are independent", () => {
   const source = read("examples/fx-treasury.ledger")
     .replace(
