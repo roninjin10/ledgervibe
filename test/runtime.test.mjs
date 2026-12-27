@@ -86,6 +86,22 @@ for (const [backend, layer] of [
       assert.deepEqual(end.trialBalance, { USD: 0n });
     }),
   );
+  test(backend + " rejects voiding unknown keys and reversal keys", () =>
+    run(layer, function* () {
+      yield* m.checkout("original", m.USD.money(8n), m.USD.money(0n));
+      const reversal = yield* voidEntry("original");
+      assert.equal(reversal.key, "@void/original");
+      assert.equal(reversal.reversalOf, "original");
+      const before = yield* report;
+      assert.equal(before.history.length, 2);
+      for (const key of ["missing", reversal.key]) {
+        const error = yield* fail(voidEntry(key));
+        assert.equal(error._tag, "InvalidPosting");
+        assert.equal(error.reason, "Unknown original");
+        assert.deepEqual(yield* report, before);
+      }
+    }),
+  );
   test(backend + " FX position balances", () =>
     run(layer, function* () {
       yield* f.capitalize("capital", f.USD.money(100n));
