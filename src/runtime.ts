@@ -88,8 +88,12 @@ function normalize(p: Posting): Posting {
   if (typeof p.key !== "string" || !p.key.trim() || !p.name || !p.legs.length)
     invalid("Empty key, name or journal");
   const legs = p.legs.map(
-    ({ account: { name, kind, allowNegative }, currency, side, amount }) => {
+    (leg) => {
+      if (!leg?.account) invalid("Invalid journal leg");
+      const { currency, side, amount } = leg;
+      const { name, kind, allowNegative } = leg.account;
       if (
+        typeof name !== "string" ||
         !name ||
         !["asset", "expense", "equity", "liability", "revenue"].includes(
           kind,

@@ -133,6 +133,12 @@ for (const [backend, layer] of [
           ],
         });
       yield* deposit("first", cash);
+      for (const malformed of [null, undefined, { ...cash, name: 42 }]) {
+        const error = yield* fail(deposit("next", malformed));
+        assert.equal(error._tag, "InvalidPosting");
+        assert.equal(error.reason, "Invalid journal leg");
+        assert.equal((yield* report).history.length, 1);
+      }
       for (const drift of [{ kind: "expense" }, { allowNegative: true }]) {
         const error = yield* fail(deposit("next", { ...cash, ...drift }));
         assert.equal(error._tag, "InvalidPosting");
