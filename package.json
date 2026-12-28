@@ -22,12 +22,14 @@
     "bin",
     "dist",
     "src/compiler.mjs",
+    "src/typescript.cjs",
     "src/races.mjs",
     "examples",
     "docs",
     "SKILL.md"
   ],
   "scripts": {
+    "bench": "node bench/lower.mjs",
     "build": "tsc -p tsconfig.json",
     "prepare": "npm run build && npm run examples",
     "examples": "node bin/ledgervibe.mjs build examples/*.ledger",

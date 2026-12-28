@@ -1,4 +1,4 @@
-import ts from "typescript";
+import { ts } from "./typescript.cjs";
 
 // A sparse vector of coefficients. "" denotes the constant term.
 function add(a, b, k = 1n) {
