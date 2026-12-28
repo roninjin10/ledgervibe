@@ -58,6 +58,10 @@ Use `post(posting)` to append a journal and `voidEntry(key)` to reverse an origi
 
 The same key and payload return the original receipt. A changed payload fails with `IdempotencyConflict`. Posting beyond a constrained balance fails with `InsufficientFunds` and leaves no partial journal.
 
+After upgrading, rebuild your `.ledger` files so generated entries capture each money argument at call time and reject malformed money before evaluating posting expressions. Existing journals need no migration.
+
+For a provider that can time out after accepting a payout, pass `{ isDecline: error => error === "bank declined" }` as the third argument to `payoutSaga`, adapting the predicate to the provider's confirmed declines. This leaves unknown outcomes posted for reconciliation. The two-argument form attempts reversal on every provider failure or interruption. See the [payout contract](docs/language.md#payouts).
+
 ## Race evidence
 
 With seed 1, VibeLang’s `Experimental.FuzzSimulation` shrank a naive lost update to two one-unit withdrawals. The generated marketplace ran **2,000 evaluations with zero discards**. Each raced two payments and a duplicate retry against 100 units, checking both balances, the journal, and the trial balance. [Reproduce the campaign](docs/evidence/README.md).

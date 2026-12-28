@@ -3,8 +3,17 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Effect } from "effect";
-import { memoryLayer, sqliteLayer, report, post, voidEntry } from "ledgervibe";
+import { Cause, Effect } from "effect";
+import {
+  LedgerStore,
+  StorageFailure,
+  memoryLayer,
+  payoutSaga,
+  post,
+  report,
+  sqliteLayer,
+  voidEntry,
+} from "ledgervibe";
 import * as m from "../dist/examples/marketplace.ledger.js";
 import * as f from "../dist/examples/fx-treasury.ledger.js";
 import * as s from "../dist/examples/subscription-billing.ledger.js";
@@ -38,6 +47,55 @@ for (const [backend, layer] of [
       }
       assert.equal((yield* post(next)).sequence, 2);
       assert.equal((yield* voidEntry(sale.key)).reversalOf, sale.key);
+    }),
+  );
+  test(backend + " snapshots entry money before the Effect runs", () =>
+    run(layer, function* () {
+      const usd = m.USD.money;
+      const amount = { ...usd(10n) };
+      const sale = m.checkout("sale", amount, usd(2n));
+      amount.units = 20n;
+      amount.currency = "EUR";
+      const receipt = yield* sale;
+      assert.deepEqual(receipt.inputs, [usd(10n), usd(2n)]);
+      assert.deepEqual(receipt.legs.map((leg) => leg.amount), [10n, 8n, 2n]);
+      assert.ok(receipt.legs.every((leg) => leg.currency === "USD"));
+      assert.deepEqual(yield* m.checkout("sale", usd(10n), usd(2n)), receipt);
+      assert.equal(
+        (yield* fail(m.checkout("sale", usd(20n), usd(2n))))._tag,
+        "IdempotencyConflict",
+      );
+    }),
+  );
+  test(backend + " rejects malformed money before evaluating legs", () =>
+    run(layer, function* () {
+      const usd = m.USD.money;
+      for (const operation of [
+        m.checkout("sale", usd(10n), { currency: "USD", units: 2 }),
+        m.checkout("sale", usd(10n)),
+        m.checkout("sale", null, usd(2n)),
+        m.checkout("sale", { units: 10n }, { units: 2n }),
+        f.capitalize("sale", undefined),
+      ])
+        assert.equal((yield* fail(operation))._tag, "InvalidPosting");
+      assert.deepEqual((yield* report).history, []);
+      assert.equal((yield* m.checkout("sale", usd(10n), usd(2n))).sequence, 1);
+    }),
+  );
+  test(backend + " rejects sparse postings without consuming their key", () =>
+    run(layer, function* () {
+      const sale = m.checkout("sale", m.USD.money(10n), m.USD.money(2n));
+      const { legs, inputs, name } = yield* sale;
+      const valid = { legs, inputs, name, key: "next" };
+      for (const sparse of [{ inputs: Array(1) }, { legs: Array(1) }])
+        assert.equal(
+          (yield* fail(post({ ...valid, ...sparse })))._tag,
+          "InvalidPosting",
+        );
+      assert.equal((yield* report).history.length, 1);
+      const receipt = yield* post(valid);
+      assert.equal(receipt.sequence, 2);
+      assert.deepEqual(yield* post(valid), receipt);
     }),
   );
   test(backend + " atomic retries, guards and conflicts", () =>
@@ -110,6 +168,75 @@ for (const [backend, layer] of [
       assert.equal(balance(r, "Treasury"), 20n);
       assert.equal(balance(r, "Position", "EUR"), -72n);
       assert.deepEqual(r.trialBalance, { USD: 0n, EUR: 0n });
+    }),
+  );
+  test(backend + " keeps uncertain payouts posted for reconciliation", () =>
+    run(layer, function* () {
+      const usd = s.USD.money;
+      yield* s.topUp("top", usd(100n));
+      const accepted = new Set();
+      const provider = ({ key }) => {
+        if (accepted.has(key)) return Effect.succeed("already paid");
+        accepted.add(key);
+        return Effect.fail("timeout");
+      };
+      const options = { isDecline: (error) => error === "declined" };
+      const pay = payoutSaga(s.distribute("bank", usd(10n)), provider, options);
+      assert.equal(yield* fail(pay), "timeout");
+      assert.ok(accepted.has("bank"));
+      assert.equal(balance(yield* report, "Bank"), 90n);
+      assert.equal(yield* pay, "already paid");
+      for (const [key, failure] of [
+        ["defect", Effect.die("unknown")],
+        ["interrupted", Effect.interrupt],
+        ["mixed", Effect.failCause(Cause.combine(Cause.fail("declined"), Cause.fail("timeout")))],
+      ]) {
+        const outcome = yield* Effect.exit(
+          payoutSaga(s.distribute(key, usd(10n)), () => failure, options),
+        );
+        assert.equal(outcome._tag, "Failure");
+      }
+      const r = yield* report;
+      assert.equal(r.history.length, 5);
+      assert.equal(balance(r, "Bank"), 60n);
+      assert.ok(!r.history.some((row) => row.reversalOf));
+    }),
+  );
+  test(backend + " defaults to reversing failures and interruptions", () =>
+    run(layer, function* () {
+      const usd = s.USD.money;
+      yield* s.topUp("top", usd(10n));
+      for (const [key, failure] of [
+        ["failed", Effect.fail("declined")],
+        ["interrupted", Effect.interrupt],
+      ]) {
+        const outcome = yield* Effect.exit(
+          payoutSaga(s.distribute(key, usd(10n)), () => failure),
+        );
+        assert.equal(outcome._tag, "Failure");
+        assert.equal((yield* report).history.at(-1).reversalOf, key);
+      }
+    }),
+  );
+  test(backend + " reports both the decline and failed reversal", () =>
+    run(layer, function* () {
+      const store = yield* LedgerStore;
+      const failure = new StorageFailure({ cause: "disk full" });
+      yield* s.topUp("top", s.USD.money(10n));
+      const outcome = yield* Effect.exit(
+        s.bankFailure("bank", s.USD.money(10n)).pipe(
+          Effect.provideService(LedgerStore, {
+            ...store,
+            voidEntry: () => Effect.fail(failure),
+          }),
+        ),
+      );
+      assert.equal(outcome._tag, "Failure");
+      assert.deepEqual(outcome.cause.reasons.map((reason) => reason.error), [
+        "bank declined",
+        failure,
+      ]);
+      assert.equal((yield* report).history.length, 2);
     }),
   );
   test(backend + " Saga compensates exactly once", () =>

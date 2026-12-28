@@ -1,4 +1,4 @@
-import { Context, Data, Effect, Layer, Semaphore } from "effect";
+import { Cause, Context, Data, Effect, Layer, Semaphore } from "effect";
 import { DatabaseSync } from "node:sqlite";
 
 declare const unit: unique symbol;
@@ -84,6 +84,13 @@ const failure = (cause: unknown): Failure =>
     : new StorageFailure({ cause });
 const encode = (p: Posting) =>
   JSON.stringify(p, (_, v) => (typeof v === "bigint" ? v.toString() : v));
+function normalizeMoney(input: Money<string>): Money<string> {
+  if (!input) invalid("Invalid money");
+  const { currency, units } = input;
+  if (typeof units !== "bigint" || typeof currency !== "string")
+    invalid("Invalid money");
+  return { currency, units };
+}
 function normalize(p: Posting): Posting {
   if (
     !p ||
@@ -97,7 +104,8 @@ function normalize(p: Posting): Posting {
     !p.legs.length
   )
     invalid("Empty key, name or journal");
-  const legs = p.legs.map((leg) => {
+  // Array.from visits holes too. A skipped hole would persist as null in SQLite.
+  const legs = Array.from(p.legs, (leg) => {
     if (!leg?.account) invalid("Invalid journal leg");
     const { currency, side, amount } = leg;
     const { name, kind, allowNegative } = leg.account;
@@ -115,15 +123,11 @@ function normalize(p: Posting): Posting {
       invalid("Invalid journal leg");
     return { account: { name, kind, allowNegative }, currency, side, amount };
   });
-  if (p.inputs !== undefined && !Array.isArray(p.inputs))
+  const rawInputs = p.inputs;
+  if (rawInputs !== undefined && !Array.isArray(rawInputs))
     invalid("Invalid money");
-  const inputs = p.inputs?.map((input) => {
-    if (!input) invalid("Invalid money");
-    const { currency, units } = input;
-    if (typeof units !== "bigint" || typeof currency !== "string")
-      invalid("Invalid money");
-    return { currency, units };
-  });
+  const inputs =
+    rawInputs === undefined ? undefined : Array.from(rawInputs, normalizeMoney);
   return {
     key: p.key,
     name: p.name,
@@ -287,21 +291,41 @@ export const settle = (p: Posting, condition: boolean) =>
   condition
     ? post(p)
     : Effect.fail(new InvalidPosting({ reason: "Entry precondition failed" }));
+/**
+ * By default every provider failure or interruption triggers a reversal.
+ * Supply isDecline to compensate only a single confirmed typed failure and
+ * leave uncertain outcomes posted for reconciliation.
+ */
 export function payoutSaga<A, E, R>(
   posting: Effect.Effect<Journal, Failure, LedgerStore>,
   provider: (journal: Journal) => Effect.Effect<A, E, R>,
+  options?: { readonly isDecline: (error: E) => boolean },
 ) {
   return Effect.uninterruptibleMask((restore) =>
     Effect.gen(function* () {
       const j = yield* posting;
-      if ((yield* report).history.some((row) => row.reversalOf === j.key))
+      const { key } = j;
+      if ((yield* report).history.some((row) => row.reversalOf === key))
         return yield* Effect.fail(
           new InvalidPosting({ reason: "Already reversed" }),
         );
       return yield* restore(Effect.suspend(() => provider(j))).pipe(
-        Effect.catchCause((cause) =>
-          Effect.andThen(voidEntry(j.key), Effect.failCause(cause)),
-        ),
+        Effect.catchCause((cause) => {
+          if (options) {
+            const [reason] = cause.reasons;
+            if (
+              cause.reasons.length !== 1 ||
+              !Cause.isFailReason(reason) ||
+              !options.isDecline(reason.error)
+            )
+              return Effect.failCause(cause);
+          }
+          return Effect.matchCauseEffect(voidEntry(key), {
+            onFailure: (reversal) =>
+              Effect.failCause(Cause.combine(cause, reversal)),
+            onSuccess: () => Effect.failCause(cause),
+          });
+        }),
       );
     }),
   );

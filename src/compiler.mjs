@@ -104,8 +104,8 @@ function prove(expr, params, code) {
   for (const i of edits.reverse()) js = js.slice(0, i) + "n" + js.slice(i);
   return { vector, js };
 }
-// Money arguments cannot share names with the __lv import or the __ok guard.
-const moneyRef = (id) => "__arg_" + id;
+// Keep the caller's argument separate from the snapshot used by the entry.
+const moneyRef = (id) => "__money_" + id;
 const unquote = (x) => x.replace(/^["']|["']$/g, "");
 const blank = (s) => s.replace(/[^\r\n]/g, " ");
 export function lower({ source, fileName }) {
@@ -236,7 +236,7 @@ export function lower({ source, fileName }) {
     const [, generic, args, guard] = m;
     const params = new Map(),
       sign = [],
-      checks = [],
+      checks = ['typeof idempotencyKey === "string"'],
       locals = [],
       inputs = [],
       seen = new Set();
@@ -271,13 +271,14 @@ export function lower({ source, fileName }) {
         continue;
       }
       const c = unquote(money[2]),
+        argument = "__arg_" + id,
         ref = moneyRef(id);
       if (!valid(c, money[2])) error(first, 1002, "Unknown currency " + c);
       const prior = [...params].find(([, x]) => x === c);
       params.set(id, c);
       inputs.push(ref);
       sign.push(
-        ref +
+        argument +
           ": __lv." +
           money[1] +
           "<" +
@@ -288,7 +289,9 @@ export function lower({ source, fileName }) {
             : JSON.stringify(c)) +
           ">",
       );
-      locals.push("const " + id + " = " + ref + ".units;");
+      locals.push(
+        `const ${ref} = {currency:${argument}?.currency, units:${argument}?.units}; const ${id} = ${ref}.units;`,
+      );
       checks.push("typeof " + id + ' === "bigint"');
       if (money[1] === "PositiveMoney") checks.push(id + ">0n");
       if (c !== generic || prior)
@@ -298,6 +301,10 @@ export function lower({ source, fileName }) {
             (c === generic
               ? moneyRef(prior[0]) + ".currency"
               : JSON.stringify(c)),
+        );
+      else
+        checks.push(
+          `typeof ${ref}.currency === "string" && ${ref}.currency.length > 0`,
         );
     }
     if (!key) error(first, 1006, "Missing idempotencyKey parameter");
@@ -347,7 +354,7 @@ export function lower({ source, fileName }) {
       JSON.stringify(name) +
       ",key:idempotencyKey,inputs:[" +
       inputs.join(",") +
-      "],legs:[";
+      "],legs:__ok ? [";
     for (const [line, leg] of body) {
       const match =
         /^(debit|credit)\s+([\w$]+)<("\w+"|'\w+'|\w+)>\s+(.+)$/.exec(leg);
@@ -409,7 +416,7 @@ export function lower({ source, fileName }) {
           1001,
           name + " [" + c + "] debit - credit residual: " + print(v),
         );
-    out[last] += "]},__ok); }";
+    out[last] += "] : []},__ok); }";
   }
   const first = out.findIndex((x, i) => x !== lines[i]);
   if (first >= 0)

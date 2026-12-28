@@ -24,4 +24,7 @@ entry distribute(idempotencyKey: string, amount: Money<USD>) {
   debit Distribution<USD> amount
   credit Bank<USD> amount
 }
-export const bankFailure = (key: string, amount: Money<"USD">) => payoutSaga(distribute(key, amount), () => Effect.fail("bank declined"))
+export const bankFailure = (key: string, amount: Money<"USD">) =>
+  payoutSaga(distribute(key, amount), () => Effect.fail("bank declined"), {
+    isDecline: (error) => error === "bank declined"
+  })

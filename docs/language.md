@@ -36,6 +36,8 @@ Each account has a separate normal balance per currency. `allowNegative` default
 
 Give each entry an explicit `idempotencyKey: string` or a branded string. Other parameters are Money or PositiveMoney. A currency argument can be a declared code, a quoted code or the entry's generic currency variable. Generic legs need a money argument to bind their runtime currency. In guards and legs the parameter names denote bigint minor units. Write guards as pure, total TypeScript boolean expressions, e.g. `requires amount >= fee && fee >= 0n`. A failed guard returns InvalidPosting. A guard never licenses an otherwise unbalanced expression.
 
+Generated functions read each argument's currency and units once when called. Guards, posting legs and the receipt's inputs use those same values even if the caller changes the argument before running the Effect. Missing money arguments and non-bigint units produce a failed Effect with `InvalidPosting` before the guard or posting arithmetic runs. The raw `post` API validates its posting when the Effect runs. Every index in `legs` and any supplied `inputs` array must contain a valid value. A hole fails with `InvalidPosting` and leaves the key available.
+
 ### Proof rules
 
 The checker parses each expression with TypeScript, rejects unsupported nodes, and computes a sparse vector with one coefficient per variable and a constant term. Decimal integer literals with or without an n suffix become exact bigint literals. It accepts parentheses, unary minus, addition, subtraction, multiplication by a constant and division or remainder by a positive integer constant. Dynamic products, calls, rounding functions and float literals fail closed.
@@ -86,7 +88,23 @@ The key identifies an ordered posting including name, input money, chart metadat
 
 `report` and a declared `invariant trialBalanceZero` return an Effect with ordered history, normal balances and a trialBalance record. Each commit checks the signed sum per currency and all constrained accounts. Assets plus expenses equal liabilities plus equity plus revenue. Typed failures include InvalidPosting, InsufficientFunds, IdempotencyConflict and StorageFailure.
 
-`voidEntry(key)` swaps each debit and credit under the reserved `@void/` prefix. Repeating it is idempotent. `payoutSaga(posting, provider)` posts first, runs the provider and attempts compensation on failure or interruption. A completed reversal prevents resending through the helper. A reversal that violates a guard can fail and needs remediation. A provider must use the journal key for deduplication. A process crash, ambiguous network response or simultaneous provider retry needs durable reconciliation. Ledger atomicity ends at the store boundary.
+`voidEntry(key)` swaps each debit and credit under the reserved `@void/` prefix. Repeating it is idempotent.
+
+### Payouts
+
+`payoutSaga(posting, provider)` posts first, then runs the provider. The two-argument form attempts a reversal on every provider failure or interruption. Use it only when all such outcomes mean the provider did not complete the payout.
+
+If the provider can accept a payout and then time out, supply a pure predicate for confirmed declines. The [subscription example](../examples/subscription-billing.ledger) uses a string error.
+
+```ts
+payoutSaga(posting, provider, {
+  isDecline: (error) => error === "bank declined"
+})
+```
+
+With this option, only a single typed failure matching the predicate triggers reversal. Other failures, defects, interruptions and causes with multiple reasons propagate with the original posting intact. Reconcile them with the provider using the journal key. If reconciliation confirms a decline, call `voidEntry(key)`. A retry can invoke the provider again, so the provider must deduplicate by journal key. A completed reversal prevents resending through the helper.
+
+A successful reversal propagates the original provider failure. If reversal also fails, inspect the failed `Effect.exit` result's `cause.reasons` for both errors and resolve the outstanding posting. A process crash or simultaneous provider retry also needs durable reconciliation. Ledger atomicity ends at the store boundary.
 
 ## Tested diagnostic
 

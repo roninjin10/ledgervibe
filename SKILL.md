@@ -14,7 +14,7 @@ Run Node 26.15.1. In this checkout use `npm ci` then `node bin/ledgervibe.mjs`. 
 5. Run `ledgervibe build book.ledger`. Import from `./dist/book.ledger.js`. Provide one shared memoryLayer or sqliteLayer(path) around the whole workflow. Check report.history, balances and trialBalance in scenario tests.
 6. Run `ledgervibe verify book.ledger` for static checks plus the reference marketplace race. Add targeted concurrent tests for new business rules. In this checkout run `npm test` too.
 
-Use payoutSaga only with an idempotent provider. Reconcile unknown outcomes before treating them as declined. A failed reversal needs operator attention.
+Use payoutSaga only with an idempotent provider. The two-argument form attempts reversal on every failure or interruption. If outcomes can be ambiguous, pass `{ isDecline }` as the third argument and match only confirmed declines. Reconcile unknown outcomes by journal key. A failed reversal needs operator attention. Inspect `cause.reasons` on the failed Exit for both errors.
 
 ## Tested diagnostic
 
