@@ -71,3 +71,12 @@ With seed 1, VibeLang’s `Experimental.FuzzSimulation` shrank a naive lost upda
 - [Agent instructions](SKILL.md) are also available through `ledgervibe prompt`.
 
 This is a reference ledger. SQLite replays the journal on writes. External payment recovery requires provider idempotency and reconciliation.
+
+## Tested diagnostic
+
+<!-- smithers:examples -->
+- A posting that leaves a residual fee fails the balance check. The compiler reports `LV1001`. [Test](test/docs.test.mjs#L23)
+<!-- tests 84fd551919685c1fbad141b5846a20ff4407f44f1b0c48f917eade37f4c195e7 -->
+<!-- /smithers:examples -->
+
+[Refresh this example](https://github.com/smithersai/action/blob/95e3ad4ecaf677af14df86ef0fbb9805ea0f3a03/docs/README.md) after changing the test.

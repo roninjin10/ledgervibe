@@ -15,3 +15,10 @@ Run Node 26.15.1. In this checkout use `npm ci` then `node bin/ledgervibe.mjs`. 
 6. Run `ledgervibe verify book.ledger` for static checks plus the reference marketplace race. Add targeted concurrent tests for new business rules. In this checkout run `npm test` too.
 
 Use payoutSaga only with an idempotent provider. Reconcile unknown outcomes before treating them as declined. A failed reversal needs operator attention.
+
+## Tested diagnostic
+
+<!-- smithers:examples -->
+- A posting that leaves a residual fee fails the balance check. The compiler reports `LV1001`. [Test](test/docs.test.mjs#L23)
+<!-- tests 84fd551919685c1fbad141b5846a20ff4407f44f1b0c48f917eade37f4c195e7 -->
+<!-- /smithers:examples -->

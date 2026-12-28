@@ -87,3 +87,10 @@ The key identifies an ordered posting including name, input money, chart metadat
 `report` and a declared `invariant trialBalanceZero` return an Effect with ordered history, normal balances and a trialBalance record. Each commit checks the signed sum per currency and all constrained accounts. Assets plus expenses equal liabilities plus equity plus revenue. Typed failures include InvalidPosting, InsufficientFunds, IdempotencyConflict and StorageFailure.
 
 `voidEntry(key)` swaps each debit and credit under the reserved `@void/` prefix. Repeating it is idempotent. `payoutSaga(posting, provider)` posts first, runs the provider and attempts compensation on failure or interruption. A completed reversal prevents resending through the helper. A reversal that violates a guard can fail and needs remediation. A provider must use the journal key for deduplication. A process crash, ambiguous network response or simultaneous provider retry needs durable reconciliation. Ledger atomicity ends at the store boundary.
+
+## Tested diagnostic
+
+<!-- smithers:examples -->
+- A posting that leaves a residual fee fails the balance check. The compiler reports `LV1001`. [Test](../test/docs.test.mjs#L23)
+<!-- tests 84fd551919685c1fbad141b5846a20ff4407f44f1b0c48f917eade37f4c195e7 -->
+<!-- /smithers:examples -->
