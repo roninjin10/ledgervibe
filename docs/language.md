@@ -106,9 +106,10 @@ With this option, only a single typed failure matching the predicate triggers re
 
 A successful reversal propagates the original provider failure. If reversal also fails, inspect the failed `Effect.exit` result's `cause.reasons` for both errors and resolve the outstanding posting. A process crash or simultaneous provider retry also needs durable reconciliation. Ledger atomicity ends at the store boundary.
 
-## Tested diagnostic
+## Tested checkout and diagnostic
 
 <!-- smithers:examples -->
-- A posting that leaves a residual fee fails the balance check. The compiler reports `LV1001`. [Test](https://github.com/roninjin10/ledgervibe/blob/main/test/docs.test.mjs#L23)
-<!-- tests 84fd551919685c1fbad141b5846a20ff4407f44f1b0c48f917eade37f4c195e7 -->
+- A posting that leaves a residual fee fails the balance check. The compiler reports `LV1001`. [Test](https://github.com/roninjin10/ledgervibe/blob/main/test/docs.test.mjs#L28)
+- The README checkout accepts a fee equal to the amount. A larger fee fails without changing the journal. [Test](https://github.com/roninjin10/ledgervibe/blob/main/test/docs.test.mjs#L38)
+<!-- tests a8210d7544ce48d2da4ad3fbb2aa15b3a0527cffcc2fde99d159ba0bddbc881e -->
 <!-- /smithers:examples -->

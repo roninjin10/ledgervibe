@@ -76,14 +76,15 @@ With seed 1, VibeLang’s `Experimental.FuzzSimulation` shrank a naive lost upda
 
 This is a reference ledger. SQLite replays the journal on writes. External payment recovery requires provider idempotency and reconciliation.
 
-## Tested diagnostic
+## Tested checkout and diagnostic
 
 <!-- smithers:examples -->
-- A posting that leaves a residual fee fails the balance check. The compiler reports `LV1001`. [Test](https://github.com/roninjin10/ledgervibe/blob/main/test/docs.test.mjs#L23)
-<!-- tests 84fd551919685c1fbad141b5846a20ff4407f44f1b0c48f917eade37f4c195e7 -->
+- A posting that leaves a residual fee fails the balance check. The compiler reports `LV1001`. [Test](https://github.com/roninjin10/ledgervibe/blob/main/test/docs.test.mjs#L28)
+- The README checkout accepts a fee equal to the amount. A larger fee fails without changing the journal. [Test](https://github.com/roninjin10/ledgervibe/blob/main/test/docs.test.mjs#L38)
+<!-- tests a8210d7544ce48d2da4ad3fbb2aa15b3a0527cffcc2fde99d159ba0bddbc881e -->
 <!-- /smithers:examples -->
 
-[Refresh this example](https://github.com/smithersai/action/blob/40d0826e9f0fab38e189aa64ab8fa6a25af23303/docs/README.md) after changing the test.
+[Refresh these examples](https://github.com/smithersai/action/blob/40d0826e9f0fab38e189aa64ab8fa6a25af23303/docs/README.md) after changing the test.
 
 ## Lowering benchmark
 
