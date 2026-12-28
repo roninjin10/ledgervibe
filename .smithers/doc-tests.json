@@ -1,12 +1,33 @@
 {
   "$repository": "roninjin10/ledgervibe",
   "README.md": [
-    "test/docs.test.mjs"
+    "test/docs.test.mjs",
+    "test/compiler.test.mjs",
+    "test/runtime.test.mjs",
+    "test/sqlite.test.mjs",
+    "test/concurrency.test.mjs",
+    "test/benchmark.test.mjs"
   ],
   "docs/language.md": [
-    "test/docs.test.mjs"
+    "test/docs.test.mjs",
+    "test/compiler.test.mjs",
+    "test/runtime.test.mjs",
+    "test/cli.test.mjs",
+    "test/sqlite.test.mjs",
+    "test/history.test.mjs"
   ],
   "SKILL.md": [
-    "test/docs.test.mjs"
+    "test/docs.test.mjs",
+    "test/compiler.test.mjs",
+    "test/cli.test.mjs",
+    "test/runtime.test.mjs",
+    "test/concurrency.test.mjs"
+  ],
+  "docs/evidence/README.md": [
+    "test/compiler.test.mjs",
+    "test/runtime.test.mjs",
+    "test/sqlite.test.mjs",
+    "test/history.test.mjs",
+    "test/concurrency.test.mjs"
   ]
 }

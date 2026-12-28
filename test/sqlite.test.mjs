@@ -9,7 +9,7 @@ import { Effect } from "effect";
 import { report, sqliteLayer } from "ledgervibe";
 import { checkout, USD } from "../dist/examples/marketplace.ledger.js";
 test(
-  "independent SQLite connections contend for the same funds",
+  "Docs: Three SQLite connections compete for 100 units. One 80-unit withdrawal posts and leaves 20.",
   { timeout: 30000 },
   async () => {
     const dir = mkdtempSync(join(tmpdir(), "lv-workers-")),

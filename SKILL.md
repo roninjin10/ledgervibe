@@ -16,10 +16,14 @@ Run Node 26.15.1. In this checkout use `npm ci` then `node bin/ledgervibe.mjs`. 
 
 Use payoutSaga only with an idempotent provider. The two-argument form attempts reversal on every failure or interruption. If outcomes can be ambiguous, pass `{ isDecline }` as the third argument and match only confirmed declines. Reconcile unknown outcomes by journal key. A failed reversal needs operator attention. Inspect `cause.reasons` on the failed Exit for both errors.
 
-## Tested checkout and diagnostic
+## Behaviors checked by the test suite
 
 <!-- smithers:examples -->
 - A posting that leaves a residual fee fails the balance check. The compiler reports `LV1001`. [Test](https://github.com/roninjin10/ledgervibe/blob/main/test/docs.test.mjs#L28)
 - The README checkout accepts a fee equal to the amount. A larger fee fails without changing the journal. [Test](https://github.com/roninjin10/ledgervibe/blob/main/test/docs.test.mjs#L38)
-<!-- tests a8210d7544ce48d2da4ad3fbb2aa15b3a0527cffcc2fde99d159ba0bddbc881e -->
+- Opposite USD and EUR residuals each produce LV1001. [Test](https://github.com/roninjin10/ledgervibe/blob/main/test/compiler.test.mjs#L90)
+- The CLI lists invalid inputs in argument order without generating files. [Test](https://github.com/roninjin10/ledgervibe/blob/main/test/cli.test.mjs#L143)
+- After reopening SQLite, retrying a sale returns its original sequence. A failed refund adds no entry. [Test](https://github.com/roninjin10/ledgervibe/blob/main/test/runtime.test.mjs#L266)
+- The schedule campaign finds a lost update in the naive withdrawal and checks 2,000 marketplace races. [Test](https://github.com/roninjin10/ledgervibe/blob/main/test/concurrency.test.mjs#L4)
+<!-- tests 47082e5ae42d29fab1e9c0d831b766b8137de44a08ec37c948fc359d4072544a -->
 <!-- /smithers:examples -->

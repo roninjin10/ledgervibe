@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import test from "node:test";
 
-test("benchmark verifies 3 examples and reports per-corpus latency", () => {
+test("Docs: The benchmark checks three examples and reports median and p95 over 31 samples after 15 warmups.", () => {
   const report = JSON.parse(
     execFileSync(process.execPath, ["bench/lower.mjs"], { encoding: "utf8" }),
   );

@@ -87,7 +87,7 @@ test("symbolic division keeps the remainder of a signed difference", () => {
     }
   }
 });
-test("FX proofs are independent", () => {
+test("Docs: Opposite USD and EUR residuals each produce LV1001.", () => {
   const source = read("examples/fx-treasury.ledger")
     .replace(
       "credit Treasury<USD> fromAmount",
@@ -97,10 +97,12 @@ test("FX proofs are independent", () => {
       "debit Treasury<EUR> toAmount",
       "debit Treasury<EUR> toAmount + 1",
     );
-  assert.deepEqual(
-    lower({ source }).diagnostics.map((d) => d.code),
-    ["LV1001", "LV1001"],
-  );
+  const { code, diagnostics } = lower({ source });
+  assert.equal(code, "");
+  assert.deepEqual(diagnostics, [
+    { line: 15, code: "LV1001", message: "convertFx [USD] debit - credit residual: -1" },
+    { line: 17, code: "LV1001", message: "convertFx [EUR] debit - credit residual: 1" },
+  ]);
 });
 test("multiline signature, guard and leg retain positions", () => {
   const source = fixture("unbalanced")

@@ -140,7 +140,7 @@ test("build maps nested outputs to the original ledger and removes intermediates
   assert.deepEqual(fs.readdirSync(join(dir, "billing")), ["book.ledger"]);
 });
 
-test("check reports all invalid inputs in argument order before generating files", (t) => {
+test("Docs: The CLI lists invalid inputs in argument order without generating files.", (t) => {
   const dir = scratch(t);
   for (const name of ["unbalanced", "empty"])
     fs.copyFileSync(`test/fixtures/bad-${name}.ledger`, join(dir, `${name}.ledger`));

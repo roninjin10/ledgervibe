@@ -263,7 +263,7 @@ for (const [backend, layer] of [
     }),
   );
 }
-test("SQLite survives reopening and rolls back failed transactions", async () => {
+test("Docs: After reopening SQLite, retrying a sale returns its original sequence. A failed refund adds no entry.", async () => {
   const dir = mkdtempSync(join(tmpdir(), "lv-"));
   try {
     const db = () => sqliteLayer(join(dir, "journal.db"));

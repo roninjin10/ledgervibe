@@ -76,15 +76,20 @@ With seed 1, VibeLang’s `Experimental.FuzzSimulation` shrank a naive lost upda
 
 This is a reference ledger. SQLite replays the journal on writes. External payment recovery requires provider idempotency and reconciliation.
 
-## Tested checkout and diagnostic
+## Behaviors checked by the test suite
 
 <!-- smithers:examples -->
 - A posting that leaves a residual fee fails the balance check. The compiler reports `LV1001`. [Test](https://github.com/roninjin10/ledgervibe/blob/main/test/docs.test.mjs#L28)
 - The README checkout accepts a fee equal to the amount. A larger fee fails without changing the journal. [Test](https://github.com/roninjin10/ledgervibe/blob/main/test/docs.test.mjs#L38)
-<!-- tests a8210d7544ce48d2da4ad3fbb2aa15b3a0527cffcc2fde99d159ba0bddbc881e -->
+- Opposite USD and EUR residuals each produce LV1001. [Test](https://github.com/roninjin10/ledgervibe/blob/main/test/compiler.test.mjs#L90)
+- After reopening SQLite, retrying a sale returns its original sequence. A failed refund adds no entry. [Test](https://github.com/roninjin10/ledgervibe/blob/main/test/runtime.test.mjs#L266)
+- Three SQLite connections compete for 100 units. One 80-unit withdrawal posts and leaves 20. [Test](https://github.com/roninjin10/ledgervibe/blob/main/test/sqlite.test.mjs#L11)
+- The schedule campaign finds a lost update in the naive withdrawal and checks 2,000 marketplace races. [Test](https://github.com/roninjin10/ledgervibe/blob/main/test/concurrency.test.mjs#L4)
+- The benchmark checks three examples and reports median and p95 over 31 samples after 15 warmups. [Test](https://github.com/roninjin10/ledgervibe/blob/main/test/benchmark.test.mjs#L5)
+<!-- tests 8fdb7d9724beec750143474bc2b61711f496f644b65329dfa30a6769f8ff1bf1 -->
 <!-- /smithers:examples -->
 
-[Refresh these examples](https://github.com/smithersai/action/blob/40d0826e9f0fab38e189aa64ab8fa6a25af23303/docs/README.md) after changing the test.
+[Refresh these examples](https://github.com/smithersai/action/blob/40d0826e9f0fab38e189aa64ab8fa6a25af23303/docs/README.md) after changing any linked test. Each page records the tests it depends on.
 
 ## Lowering benchmark
 

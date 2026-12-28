@@ -106,10 +106,16 @@ With this option, only a single typed failure matching the predicate triggers re
 
 A successful reversal propagates the original provider failure. If reversal also fails, inspect the failed `Effect.exit` result's `cause.reasons` for both errors and resolve the outstanding posting. A process crash or simultaneous provider retry also needs durable reconciliation. Ledger atomicity ends at the store boundary.
 
-## Tested checkout and diagnostic
+## Behaviors checked by the test suite
 
 <!-- smithers:examples -->
 - A posting that leaves a residual fee fails the balance check. The compiler reports `LV1001`. [Test](https://github.com/roninjin10/ledgervibe/blob/main/test/docs.test.mjs#L28)
 - The README checkout accepts a fee equal to the amount. A larger fee fails without changing the journal. [Test](https://github.com/roninjin10/ledgervibe/blob/main/test/docs.test.mjs#L38)
-<!-- tests a8210d7544ce48d2da4ad3fbb2aa15b3a0527cffcc2fde99d159ba0bddbc881e -->
+- Opposite USD and EUR residuals each produce LV1001. [Test](https://github.com/roninjin10/ledgervibe/blob/main/test/compiler.test.mjs#L90)
+- After reopening SQLite, retrying a sale returns its original sequence. A failed refund adds no entry. [Test](https://github.com/roninjin10/ledgervibe/blob/main/test/runtime.test.mjs#L266)
+- The CLI lists invalid inputs in argument order without generating files. [Test](https://github.com/roninjin10/ledgervibe/blob/main/test/cli.test.mjs#L143)
+- Three SQLite connections compete for 100 units. One 80-unit withdrawal posts and leaves 20. [Test](https://github.com/roninjin10/ledgervibe/blob/main/test/sqlite.test.mjs#L11)
+- Generated histories on memory match an independent ledger and unwind to zero. [Test](https://github.com/roninjin10/ledgervibe/blob/main/test/history.test.mjs#L117)
+- Generated histories on sqlite match an independent ledger and unwind to zero. [Test](https://github.com/roninjin10/ledgervibe/blob/main/test/history.test.mjs#L117)
+<!-- tests 0705960d702ab1698412b8a2eba6f1460ce8540570b6009f61f7cb4d42bfed01 -->
 <!-- /smithers:examples -->

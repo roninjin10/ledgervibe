@@ -114,7 +114,7 @@ for (const [backend, layer] of [
   ["memory", memoryLayer],
   ["sqlite", sqliteLayer(":memory:")],
 ]) {
-  test(backend + " generated histories match an independent ledger and unwind to zero", async () => {
+  test("Docs: Generated histories on " + backend + " match an independent ledger and unwind to zero.", async () => {
     const seen = new Set();
     for (const seed of seeds) {
       const trace = [];
